@@ -214,6 +214,8 @@ def handle(event):
 
 服务用户可用 `admin serve` 的 `--market "$INDEX" "$MARKET_KEY"` 固定启动时的索引，或用 `--market-cache "$CACHE" "$MARKET_KEY"` 在查询时核验本地更新。`GET /v1/accounts/{platform}/{bot}/market` 可在账号离线时查询。委托用户须有对应账号的 `status` 和 `market` 权限。客户端从 `plugins[].id` 和 `plugins[].version` 读取插件 ID 和版本，展示名称、摘要、标签和声明权限。第二页起带上第一页的 `snapshot`，完整请求 URI 最多 512 字节。收到 409 时清空旧快照，从第一页重查。收到 503 时提示检查索引，保留当前筛选条件。详见[本机市场只读查询](../567Bot/docs/admin-api.md#市场只读查询)。
 
+在线 `admin control` 和停机 `admin onboard` 也支持 `--market-cache "$CACHE" "$MARKET_KEY"`。确认时仅提交预览中的 `reference`，服务端重新核对完整快照和发布清单。收到 `market_changed`、`market_busy` 或 `market_unavailable` 时保留筛选条件，等同步完成或缓存恢复后，从第一页重查并重新预览。确认超时、断线或收到 `plugin_unconfirmed` 时先按原编号核对审计记录。详见[跟随本地市场更新](../567Bot/docs/admin-api.md#跟随本地市场更新)。
+
 ## 接收核心与适配器开发构建
 
 四个 Go 程序可使用[单文件开发包](../567bot-releases/README.md#传输单个签名开发包)交付。维护者用 `567release export` 导出已签包，接收方用 `import` 从本地文件或 `fetch` 从 HTTPS 直达地址导入。通过独立渠道核对可信工具、发行公钥、版本、架构和归档 SHA-256。验签后再明确选择版本，保留上一版程序和选择记录。核心程序的签名密钥与插件发布者、市场密钥分别管理。
