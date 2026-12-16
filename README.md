@@ -8,7 +8,7 @@ V2 开发预览。一个插件声明一份消息，由宿主根据已验证的�
 | --- | --- | --- |
 | 实现业务命令 | `567bot-sdk` 的 Python `Plugin`、Go `Plugin` 或 TypeScript `servePlugin` | 按顺序排列的标题、正文、卡片、列表、表格和按钮 |
 | 开发其他语言的插件 | `567bot-protocol/bot567/v2/runtime.proto` 的 `Plugin` 服务 | `Handshake` 描述授权范围，`Handle` 返回结构化消息 |
-| 实现适配器 | `567bot-adapters/onebot11` 与 `Adapter` 服务，Python `Adapter.serve`、Go `ServeAdapter` 或 TypeScript `serveAdapter` | 经过账号校验的事件，以及明确区分成功、拒绝和未知的交付回执 |
+| 实现适配器 | `567bot-adapters/onebot11` 与 `Adapter` 服务，Python `Adapter.serve`、Go `NewAdapter` 或 TypeScript `serveAdapter` | 经过账号校验的事件，以及明确区分成功、拒绝和未知的交付回执 |
 
 ## 用独立进程接入平台
 
@@ -16,10 +16,12 @@ V2 开发预览。一个插件声明一份消息，由宿主根据已验证的�
 
 1. 先验证平台返回的机器人身份。每次连接都分配全新的 `connection_id`，将一个 `Watch` 订阅绑定到一个机器人。使用 `bot567-watch` 分别协商 `account.link.v1`、`message.image_reply` 和 `message.media_stream`。未协商图片时跳过整条带图指令。
 2. 收到 `Send` 时核对账号、连接、场景、会话及话题。文本与原图引用只能二选一。图片引用只允许在原会话短期使用一次，禁止向插件传递平台文件标识。
-3. 只有已协商并在事件上标记 `media_stream` 时才接收 `SendMedia`。先核对路由和文件头，逐块校验长度、SHA-256 和流结束状态，最后再次核对原订阅与连接。Python SDK 在 `send_media` 中提供临时可读流，TypeScript 用 `receiveMedia` 取得完整缓冲区，Go 使用协议仓库的 `stream.ValidHeader` 和 `stream.Receive`。
+3. 只有已协商并在事件上标记 `media_stream` 时才接收 `SendMedia`。先核对路由和文件头，逐块校验长度、SHA-256 和流结束状态，最后再次核对原订阅与连接。Python 的 `send_media` 和 Go 的 `SendMedia` 回调可在返回前读取已经校验的媒体流，TypeScript 用 `receiveMedia` 取得完整缓冲区。
 4. 只用原连接发送。断线、取消和撤权应阻止尚未发出的请求。已经发出但平台未确认时保留 `UNKNOWN`，上传成功也需要单独核对消息回执。用重复事件、旧连接和错误摘要测试这条路径。
 
-示例见 SDK 仓库的 `python/examples/adapter.py` 和 `typescript/test/worker.ts`。两个样例均使用合成事件，真实平台需另行验证登录、投递与回调。
+Go 开发者可用 `NewAdapter(AdapterConfig{...})` 绑定一个账号，提供 `Watch`、`Authorize`、`Send` 三个回调，再按需启用 `SendMedia` 和 `ReadImage`。调用 `a.Serve(ctx, path)` 启动。读取和回发原图独立授权，各限一次。适配器必须响应取消并检查原连接。已有完整 `pb.AdapterServer` 的程序可继续调用 `ServeAdapter`。
+
+示例见 SDK 仓库的 `go/examples/adapter/main.go`、`python/examples/adapter.py` 和 `typescript/test/worker.ts`。三个样例均使用合成事件，真实平台需另行验证登录、投递与回调。
 
 ## 把菜单从平台标记迁到 V2
 
