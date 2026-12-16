@@ -208,9 +208,11 @@ def handle(event):
 
 发布者按目标架构签署清单，维护者用独立的市场密钥签署限时索引。每条收录提供 1–8 个标签，全市场跨平台、版本和架构忽略大小写后最多 256 个不同标签。名称、摘要和标签会展示给获准浏览的用户，只填写公开信息。详见[签名市场索引 v1](../567bot-market/index-v1.md)。
 
-本地可直接使用已签文件。若维护者提供 HTTPS 直达地址，可按[同步市场索引](../567Bot/docs/plugin-management.md#同步市场索引)准备私有目录，核对市场公钥后执行 `567bot market sync "$SOURCE" "$MARKET_KEY" "$CACHE"`。用 `567bot market status "$CACHE" "$MARKET_KEY"` 核对结果，再设置 `INDEX="$CACHE/index.json"`。不同快照的签发秒必须严格递增。同步不下载镜像、安装插件或变更账号权限。
+本地可直接使用已签文件。若维护者提供 HTTPS 直达地址，可按[同步市场索引](../567Bot/docs/plugin-management.md#同步市场索引)准备私有目录，核对市场公钥后执行 `567bot market sync "$SOURCE" "$MARKET_KEY" "$CACHE"`。用 `567bot market status "$CACHE" "$MARKET_KEY"` 核对结果。不同快照的签发秒必须严格递增。同步不下载镜像、安装插件或变更账号权限。
 
 管理员用 `567bot market search "$INDEX" "$MARKET_KEY" telegram` 查找每个 ID 的最新兼容版本，再用 `market show` 按 ID、版本和快照核对完整签名条目。安装、升级和重新授权分别使用 `market install`、`upgrade`、`regrant`，预览批准绑定账号修订号和索引快照。回滚用 `plugin rollback` 重新验证本机上一份清单。见[按账号审批与回滚](../567Bot/docs/plugin-management.md#从离线市场选择版本)。
+
+使用同步目录时，以上五个 `market` 命令都可将独立索引文件 `"$INDEX"` 换成 `--cache "$CACHE"`。例如 `567bot market search --cache "$CACHE" "$MARKET_KEY" telegram`。CLI 会核验已有备份，审批时阻止并发同步。等待用户决定时已释放锁，快照改变后必须重新查询并预览。详见[从同步目录查询和审批](../567Bot/docs/plugin-management.md#从同步目录查询和审批)。
 
 服务用户可用 `admin serve` 的 `--market "$INDEX" "$MARKET_KEY"` 固定启动时的索引，或用 `--market-cache "$CACHE" "$MARKET_KEY"` 在查询时核验本地更新。`GET /v1/accounts/{platform}/{bot}/market` 可在账号离线时查询。委托用户须有对应账号的 `status` 和 `market` 权限。客户端从 `plugins[].id` 和 `plugins[].version` 读取插件 ID 和版本，展示名称、摘要、标签和声明权限。第二页起带上第一页的 `snapshot`，完整请求 URI 最多 512 字节。收到 409 时清空旧快照，从第一页重查。收到 503 时提示检查索引，保留当前筛选条件。详见[本机市场只读查询](../567Bot/docs/admin-api.md#市场只读查询)。
 
