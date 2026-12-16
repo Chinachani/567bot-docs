@@ -51,6 +51,14 @@ Telegram 插件不需要持有令牌或调用平台接口。宿主负责识别 `
 
 QQ 和 Telegram 还可以按账号选择纯文本模式。卡片全部展开，表格逐行保留列名和值，填入项给出完整指令。操作按钮改为本人限时可执行一次的 `/pick 短码 序号`，也可引用原菜单回复 `#序号`。宿主保留 `/pick` 及其大小写变体。插件只收到已授权的处理器名称。请勿在插件中解析短码或调用其他插件的处理器。OneBot 只支持引用原菜单选择。
 
+## 用当前指令的附图制作图片
+
+在签名清单中申请 `message.image.read`，握手声明 `message.image_input.v1`。用户在 QQ 把一张普通图片和指令一起发送，或在 Telegram 的照片说明里写指令。只取本次命令的缩略图。要发送制作结果，还需独立申请 `message.media.send`，声明 `message.media_stream` 并遵守 `event.media_limits`。
+
+Python 用 `read_image_input(event)`，Go 用 `ReadImageInput(event)`，TypeScript 用 `readImageInput(event)`。先判断返回对象是否存在，缺省时隐藏附图模板。对象存在时，先检查 `unavailable` 并提示读取失败。其余情况下，`jpeg` 为空表示未附图，可显示填写说明。收到的 JPEG 最大 32 KiB，最长边 320 像素。请按本次请求处理，不记录图片内容，也不要把它放进公共样图缓存。
+
+纯文本模式、菜单回调和 OneBot 当前不提供缩略图。勿解析图片句柄、下载任意链接或取上一条消息代替附图。
+
 ## 同一会话的图片回显
 
 用户在 QQ 随命令附一张 JPEG 或 PNG，在 Telegram 发送普通照片并把命令写到照片说明，或在 OneBot 的命令文字后附一张图片。插件只要识别命令并检查 `event.image_handle`。握手依赖 `message.image_reply`，管理员还须单独批准 `message.image.reply`。纯文本模式不提供图片句柄。
