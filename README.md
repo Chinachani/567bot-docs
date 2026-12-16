@@ -8,7 +8,18 @@ V2 开发预览。一个插件声明一份消息，由宿主根据已验证的�
 | --- | --- | --- |
 | 实现业务命令 | `567bot-sdk` 的 Python `Plugin`、Go `Plugin` 或 TypeScript `servePlugin` | 按顺序排列的标题、正文、卡片、列表、表格和按钮 |
 | 开发其他语言的插件 | `567bot-protocol/bot567/v2/runtime.proto` 的 `Plugin` 服务 | `Handshake` 描述授权范围，`Handle` 返回结构化消息 |
-| 增加平台 | `567bot-adapters/onebot11` 与 `Adapter` 服务，Go `ServeAdapter` 或 TypeScript `serveAdapter` | 经过账号校验的事件，以及明确区分成功、拒绝和未知的交付回执 |
+| 实现适配器 | `567bot-adapters/onebot11` 与 `Adapter` 服务，Python `Adapter.serve`、Go `ServeAdapter` 或 TypeScript `serveAdapter` | 经过账号校验的事件，以及明确区分成功、拒绝和未知的交付回执 |
+
+## 用独立进程接入平台
+
+当前外接入口是 OneBot V11。实现其他平台还需要宿主提供对应的账号类型、身份校验、能力和渲染方式。插件只声明结构化消息，平台登录与发送由可信适配器负责。两种服务分别使用私有目录内的独立 Unix Socket。
+
+1. 先验证平台返回的机器人身份。每次连接都分配全新的 `connection_id`，将一个 `Watch` 订阅绑定到一个机器人。使用 `bot567-watch` 分别协商 `account.link.v1`、`message.image_reply` 和 `message.media_stream`。未协商图片时跳过整条带图指令。
+2. 收到 `Send` 时核对账号、连接、场景、会话及话题。文本与原图引用只能二选一。图片引用只允许在原会话短期使用一次，禁止向插件传递平台文件标识。
+3. 只有已协商并在事件上标记 `media_stream` 时才接收 `SendMedia`。先核对路由和文件头，逐块校验长度、SHA-256 和流结束状态，最后再次核对原订阅与连接。Python SDK 在 `send_media` 中提供临时可读流，TypeScript 用 `receiveMedia` 取得完整缓冲区，Go 使用协议仓库的 `stream.ValidHeader` 和 `stream.Receive`。
+4. 只用原连接发送。断线、取消和撤权应阻止尚未发出的请求。已经发出但平台未确认时保留 `UNKNOWN`，上传成功也需要单独核对消息回执。用重复事件、旧连接和错误摘要测试这条路径。
+
+示例见 SDK 仓库的 `python/examples/adapter.py` 和 `typescript/test/worker.ts`。两个样例均使用合成事件，真实平台需另行验证登录、投递与回调。
 
 ## 把菜单从平台标记迁到 V2
 
@@ -94,6 +105,8 @@ def handle(event):
 
 ## 个人快捷文本试用
 
-测试账号的管理员需安装已批准 `state.private` 的娱乐与工具 0.7.0，并为平台宿主配置独立的个人存储密钥。在机器人私聊里发送 `/sc 新增 问候 早上好！`，再发送 `/sc 列表`。点击名称填入查看命令，确认发送后显示正文。也可手动输入 `/sc 查看 问候`、`/sc 修改 问候 晚上好！` 或 `/sc 删除 问候`。保存的文字不会被当成指令执行。回复没到时先查看当前记录。
+测试账号的管理员需安装已批准 `state.private` 的娱乐与工具 0.8.0，并为平台宿主配置独立的个人存储密钥。在机器人私聊里发送 `/sc 新增 问候 早上好！`，再发送 `/sc 列表`。点击名称填入查看命令，确认发送后显示正文。也可手动输入 `/sc 查看 问候`、`/sc 修改 问候 晚上好！` 或 `/sc 删除 问候`。保存的文字不会被当成指令执行。回复没到时先查看当前记录。
+
+支持 `state.private.draft.v1` 的宿主还可以生成草稿。发送 `/sc 添加 算 /fun 计算` 后，私聊输入 `/算 1+2`，核对 `/fun 计算 1+2` 再发送。QQ 可直接填入，Telegram 可以复制，OneBot 显示完整指令。旧宿主可继续使用 0.7.0 的文本功能。
 
 群聊不会读取这份数据。切换机器人、平台或账号后，看到的是各自的记录，完成身份绑定也不会合并。未配置存储时仍可使用 `/fun`。SDK 通过 `state.private.v1` 协商能力，插件只需检查当前事件是否带快照，按原版本提交变更。
