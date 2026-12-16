@@ -74,7 +74,7 @@ def tools():
 
 Telegram 富消息按操作所需的输入区分样式。上例中的「查看版本」和「生成色卡」是直接生效的按钮，「回显文字」是可点击文字，点后打开定向回复框。兼容模式统一在消息下方显示内联键盘。`prefill` 保留为待核对的复制草稿。
 
-常用操作可以直接放在列表中。例如 Meme 0.12.0 将详情和制作放在同一行。点编号按钮查看详情，点文字模板名后直接回复内容即可生成。示例中同一个命令有两种用法，由插件区分有无参数。
+常用操作可以直接放在列表中。例如 Meme 的 `/meme list` 将详情和制作放在同一行。点编号按钮查看详情，点文字模板名后直接回复内容即可生成。示例中同一个命令有两种用法，由插件区分有无参数。
 
 ```python
 from bot567 import action, message, table
@@ -96,6 +96,33 @@ def templates():
 在 QQ 的本次命令中，插件可以通过签名权限 `event.context.read` 和握手能力 `event.context.v1` 申请 `message_context`。它只包含可选的昵称、群名片、角色、头像存在标记、消息和卡片类型、单独提及的成员与附件摘要。没有该字段时按普通命令处理。无法从中取得附件地址、跨应用标识或鉴权令牌。请勿用角色提示代替权限校验。插件可单独请求 `quote_source`，由宿主引用当前指令，无法引用时正常回复。
 
 QQ 和 Telegram 还可以按账号选择纯文本模式。卡片全部展开，表格逐行保留列名和值，填入项给出完整指令。操作按钮改为本人限时可执行一次的 `/pick 短码 序号`，也可引用原菜单回复 `#序号`。宿主保留 `/pick` 及其大小写变体。插件只收到已授权的处理器名称。请勿在插件中解析短码或调用其他插件的处理器。OneBot 只支持引用原菜单选择。
+
+## 给图片加按钮和引用回复
+
+Meme 0.13.0 在 Telegram 用一张样图和同序按钮展示一页模板。插件只给出图片、标签和本插件命令。宿主处理回调、原图翻页、发送回执和回复归属。此功能只需原有的媒体发送权限，无需读取用户图片。
+
+在 `Hello.features` 中确认 `message.media_stream`、`message.cell_action.v1` 和 `message.photo_actions.v1`，再检查本次 `Event.photo_actions`。缺少图卡能力时可以发送普通图片，或改用文字列表。以下示例假设插件已注册 `/meme`，`png` 是已生成的图片。
+
+```python
+from bot567 import Media, action, message, paragraph, photo_actions
+
+def result(event, features, png):
+    if not any(item.mime == "image/png" and 0 < len(png) <= item.max_bytes
+               for item in event.media_limits):
+        return message(paragraph("本次无法发送图片，请稍后重试。"))
+    controls = None
+    required = {"message.media_stream", "message.cell_action.v1", "message.photo_actions.v1"}
+    if required <= set(features) and event.photo_actions:
+        controls = photo_actions([[
+            action("同款再做", "/meme #303", prompt="回复标题，可用｜补充副标题"),
+            action("换模板", "/meme", separate_reply=True),
+        ]], caption="引用这张图回复新文字，即可再做一次同款。", reply_action=1)
+    return Media.from_bytes("meme.png", "image/png", png, actions=controls)
+```
+
+- 图册省略 `reply_action`。普通翻页动作返回新图卡后，宿主用 `editMessageMedia` 替换原图和按钮。改发文字列表或独立消息时用 `separate_reply=True`。留出一行和一个按钮的位置，宿主会添加「关闭菜单」。模板提示用过后可重新点，旧提示不会再次接收回答。
+- 成品设置 `reply_action`，其值按行从 1 开始计数，必须指向带 `prompt` 的动作。示例中引用图片回复 `晚风｜周五`，插件收到 `/meme #303 晚风｜周五`。点击「同款再做」会把这次机会转到新的定向提示，原图不再接收回复。宿主保留成品，后续图片另发。
+- 图片仅支持 PNG/JPEG，图注限单行 128 字。最多 8 行，每行 1–4 个动作，合计最多 24 个，标签限 32 字。只有原发起人可在原会话和话题使用。默认 300 秒有效，导航和连续改字沿用原截止时间。详见[三种 SDK 的写法](../567bot-sdk/README.md#发送带动作的图片)。
 
 ## 用当前指令的附图制作图片
 
@@ -165,7 +192,8 @@ def handle(event):
 3. 在等待回复或媒体上传时撤销权限、断开连接，再建立新连接。旧连接不得通过新连接发送。回执不明时先核实，禁止盲目重发。
 4. 分别验证默认的内存菜单和签名插件可选的加密短期菜单。重启后仅允许未过期、未消费、授权仍有效且已确认发送的操作。长期领取和付费仍需独立的业务记录与对账。
 5. 在 Telegram 富消息和兼容模式分别打开 `/menu`，点击「查看版本」再「返回菜单」，核对消息 ID 不变。点「回显文字」，先发普通消息，再引用提示回复一次。只有后者触发回显。最后点「关闭菜单」，确认原卡消失，另发的消息仍保留。
-6. 在 Telegram 发送 `/start` 或 `/help`。未注册同名插件命令时，无参数入口会打开账号目录。点「搜索指令」回复 `表情`，点 `/meme`，再点文字模板名。应直接收到引用提示。回复所需文字后收到图片，原列表仍可用。点编号则进入详情，返回时保留搜索条件和页码。
+6. 在 Telegram 发送 `/start` 或 `/help`。未注册同名插件命令时，无参数入口会打开账号目录。点「搜索指令」回复 `表情`，点 `/meme`，核对图册翻页仍用同一个消息 ID。点「文字列表」后点编号进入详情，返回时保留搜索条件和页码。
+7. 点图册的「5000兆」，回复 `上｜下`。引用成品改字，核对生成了另一张图。再点原图的「同款再做」应被拒绝。点新图的「同款再做」并回复提示，应只收到一张图。点「换模板」确认旧成品仍在。
 
 ## 个人快捷文本试用
 
