@@ -8,18 +8,22 @@ V2 开发预览。一个插件声明一份消息，由宿主根据已验证的�
 | --- | --- | --- |
 | 实现业务命令 | `567bot-sdk` 的 Python `Plugin`、Go `Plugin` 或 TypeScript `servePlugin` | 按顺序排列的标题、正文、卡片、列表、表格和按钮 |
 | 开发其他语言的插件 | `567bot-protocol/bot567/v2/runtime.proto` 的 `Plugin` 服务 | `Handshake` 描述授权范围，`Handle` 返回结构化消息 |
-| 实现适配器 | `567bot-adapters/onebot11` 与 `Adapter` 服务，Python `Adapter.serve`、Go `NewAdapter` 或 TypeScript `serveAdapter` | 经过账号校验的事件，以及明确区分成功、拒绝和未知的交付回执 |
+| 实现适配器 | `567bot-adapters/onebot11` 与 `Adapter` 服务，Python `Adapter.serve`、Go `NewAdapter` 或 TypeScript `serveAccountAdapter` | 经过账号校验的事件，以及明确区分成功、拒绝和未知的交付回执 |
 
 ## 用独立进程接入平台
 
 当前外接入口是 OneBot V11。实现其他平台还需要宿主提供对应的账号类型、身份校验、能力和渲染方式。插件只声明结构化消息，平台登录与发送由可信适配器负责。两种服务分别使用私有目录内的独立 Unix Socket。
 
-1. 先验证平台返回的机器人身份。每次连接都分配全新的 `connection_id`，将一个 `Watch` 订阅绑定到一个机器人。使用 `bot567-watch` 分别协商 `account.link.v1`、`message.image_reply` 和 `message.media_stream`。未协商图片时跳过整条带图指令。
+1. 先验证平台返回的机器人身份。每次连接都分配全新的 `connection_id`，将一个 `Watch` 订阅绑定到一个机器人。使用 `bot567-watch` 分别协商 `account.link.v1`、`message.image_reply`、`message.image_input.v1` 和 `message.media_stream`。未协商回发时跳过整条带图指令。
 2. 收到 `Send` 时核对账号、连接、场景、会话及话题。文本与原图引用只能二选一。图片引用只允许在原会话短期使用一次，禁止向插件传递平台文件标识。
-3. 只有已协商并在事件上标记 `media_stream` 时才接收 `SendMedia`。先核对路由和文件头，逐块校验长度、SHA-256 和流结束状态，最后再次核对原订阅与连接。Python 的 `send_media` 和 Go 的 `SendMedia` 回调可在返回前读取已经校验的媒体流，TypeScript 用 `receiveMedia` 取得完整缓冲区。
+3. 只有已协商并在事件上标记 `media_stream` 时才接收 `SendMedia`。先核对路由和文件头，逐块校验长度、SHA-256 和流结束状态，最后再次核对原订阅与连接。Python 的 `send_media` 和 Go 的 `SendMedia` 回调可在返回前读取已经校验的媒体流，TypeScript 的 `sendMedia` 回调取得完整缓冲区。
 4. 只用原连接发送。断线、取消和撤权应阻止尚未发出的请求。已经发出但平台未确认时保留 `UNKNOWN`，上传成功也需要单独核对消息回执。用重复事件、旧连接和错误摘要测试这条路径。
 
 Go 开发者可用 `NewAdapter(AdapterConfig{...})` 绑定一个账号，提供 `Watch`、`Authorize`、`Send` 三个回调，再按需启用 `SendMedia` 和 `ReadImage`。调用 `a.Serve(ctx, path)` 启动。读取和回发原图独立授权，各限一次。适配器必须响应取消并检查原连接。已有完整 `pb.AdapterServer` 的程序可继续调用 `ServeAdapter`。
+
+TypeScript 使用 `serveAccountAdapter(path, { platform, botId, watch, authorize, send, sendMedia, readImage }, signal)`，最后两项回调可省略。`watch` 逐条等待 `emit`，断线时提交独立的 `LINK_OFFLINE`。已有 `serveAdapter` 底层实现仍需自行管理连接和授权。
+
+三种语言的单账号入口均将图片引用绑定到原连接、会话及话题，保留 15 秒，每账号最多 256 条。重复引用、同会话重复附图事件和超额事件整条跳过。读图还需匹配原事件和发送人。授权回调在读图时收到原事件编号，在回发时收到独立的交付编号。回发不依赖读图能力，某项操作已认领后，即使执行失败也不能重放该操作。
 
 示例见 SDK 仓库的 `go/examples/adapter/main.go`、`python/examples/adapter.py` 和 `typescript/test/worker.ts`。三个样例均使用合成事件，真实平台需另行验证登录、投递与回调。
 
