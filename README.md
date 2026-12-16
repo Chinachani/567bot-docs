@@ -33,6 +33,7 @@ V2 开发预览。一个插件声明一份消息，由宿主根据已验证的�
 | 继续输入 | 在格内填入草稿 | “复制”按钮 | 展示完整指令 |
 | 点选操作 | 指定发起人的回调 | 短引用回调，保留聊天话题 | 本人引用原菜单回复 `#1` |
 | 回发本条图片 | 原会话上传，拿到 `file_info` 后被动回复 | `sendPhoto` 复用同机器人照片 ID，保留话题 | 原连接发送一个 `image` 数组段 |
+| 附图制作 | 指令和图片同发 | 在照片说明中写指令 | 命令后附图，须启用专用缓存并协商读图 |
 | 生成媒体 | 分片上传后合并并发送到原会话 | multipart `sendPhoto`、`sendVideo` 或 `sendDocument` | `SendMedia` 校验后发送 `image` 或 `video` 数组段 |
 
 需要卡片或列表时，在握手中声明 `message.card` 或 `message.list`。卡片的折叠属性只用于节省屏幕空间，所有接收者仍能查看内容。列表序号用于阅读，只有单独声明的按钮才可执行操作。请勿将密钥等私有信息放入折叠卡片。
@@ -53,11 +54,13 @@ QQ 和 Telegram 还可以按账号选择纯文本模式。卡片全部展开，�
 
 ## 用当前指令的附图制作图片
 
-在签名清单中申请 `message.image.read`，握手声明 `message.image_input.v1`。用户在 QQ 把一张普通图片和指令一起发送，或在 Telegram 的照片说明里写指令。只取本次命令的缩略图。要发送制作结果，还需独立申请 `message.media.send`，声明 `message.media_stream` 并遵守 `event.media_limits`。
+在签名清单中申请 `message.image.read`，握手声明 `message.image_input.v1`。用户在 QQ 把一张普通图片和指令一起发送，在 Telegram 的照片说明里写指令，或在 OneBot 的命令文字后附一张普通图片。只取本次命令的缩略图。要发送制作结果，还需独立申请 `message.media.send`，声明 `message.media_stream` 并遵守 `event.media_limits`。
 
 Python 用 `read_image_input(event)`，Go 用 `ReadImageInput(event)`，TypeScript 用 `readImageInput(event)`。先判断返回对象是否存在，缺省时隐藏附图模板。对象存在时，先检查 `unavailable` 并提示读取失败。其余情况下，`jpeg` 为空表示未附图，可显示填写说明。收到的 JPEG 最大 32 KiB，最长边 320 像素。请按本次请求处理，不记录图片内容，也不要把它放进公共样图缓存。
 
-纯文本模式、菜单回调和 OneBot 当前不提供缩略图。勿解析图片句柄、下载任意链接或取上一条消息代替附图。
+OneBot 默认关闭读图。管理员需为适配器配置 `-image-cache`，指定该账号专用的同机目录。`get_image` 须返回目录内同名文件的绝对路径。宿主与适配器协商 `message.image_reply` 和 `message.image_input.v1` 后，按事件检查 `Incoming.image_read`。插件只需根据本次 `Event.image_input` 判断是否展示附图选项。原图回发权限另行审批。
+
+纯文本模式、菜单回调和未协商读图的连接不提供缩略图。勿解析图片句柄、下载任意链接或取上一条消息代替附图。
 
 ## 同一会话的图片回显
 
